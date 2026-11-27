@@ -4,6 +4,8 @@ Outil de cryptographie classique développé en binôme pour le module BSD (M2).
 Tout est codé à la main en Python, **sans bibliothèque de cryptographie** et sans
 dépendance externe (bibliothèque standard uniquement).
 
+**Auteurs (binôme 01)** : Lemtai Bahaeddine, Fekarcha Aymen
+
 **Brique 1 (TP 1)**
 
 | Chiffrement | Fonctions |
