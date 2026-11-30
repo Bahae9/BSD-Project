@@ -1,7 +1,7 @@
 """Chiffrement en plusieurs couches et cassage d'une clé César inconnue.
 
 Une couche s'écrit « nom:clé », par exemple :
-    caesar:3   sub:QWERTYUIOPASDFGHJKLZXCVBNM   trans:PORTE
+    caesar:3   sub:QWERTYUIOPASDFGHJKLZXCVBNM   trans:PORTE   vig:CLE
 et « caesar:? » désigne une clé César inconnue, à retrouver par force brute.
 
 Les couches sont toujours données dans l'ordre du CHIFFREMENT.
@@ -12,7 +12,7 @@ appliquée est la première retirée.
 from dataclasses import dataclass
 from typing import Optional, Union
 
-from . import caesar, substitution, transposition
+from . import caesar, substitution, transposition, vigenere
 from .analysis import french_score
 from .text import normalize
 
@@ -22,9 +22,11 @@ _CIPHERS = {
     "caesar": caesar,
     "substitution": substitution,
     "transposition": transposition,
+    "vigenere": vigenere,
 }
 
 _ALIASES = {
+    "vigenere": "vigenere", "vigenère": "vigenere", "vig": "vigenere", "v": "vigenere",
     "caesar": "caesar", "cesar": "caesar", "césar": "caesar", "c": "caesar",
     "substitution": "substitution", "sub": "substitution", "s": "substitution",
     "transposition": "transposition", "trans": "transposition", "t": "transposition",
@@ -65,7 +67,7 @@ def parse_layer(spec: str) -> Layer:
     cipher = _ALIASES.get(name.strip().lower())
     if cipher is None or not sep:
         raise ValueError(
-            f"couche invalide « {spec} » : attendu caesar:<k>, sub:<clé> ou trans:<mot-clé>"
+            f"couche invalide « {spec} » : attendu caesar:<k>, sub:<clé>, trans:<mot-clé> ou vig:<clé>"
         )
     key = key.strip()
     if key == UNKNOWN:
@@ -79,6 +81,8 @@ def parse_layer(spec: str) -> Layer:
             raise ValueError(f"clé César invalide « {key} » : un entier est attendu") from None
     if cipher == "substitution":
         return Layer(cipher, substitution.validate_key(key))
+    if cipher == "vigenere":
+        return Layer(cipher, vigenere.validate_key(key))
     transposition.column_order(key)  # lève une erreur si le mot-clé est vide
     return Layer(cipher, normalize(key))
 

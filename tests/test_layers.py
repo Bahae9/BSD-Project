@@ -22,7 +22,7 @@ class TestParse(unittest.TestCase):
         self.assertEqual(parse_layer(f"sub:{SUB_KEY}"), Layer("substitution", SUB_KEY))
 
     def test_invalid(self):
-        for spec in ("vigenere:ABC", "caesar", "caesar:abc", "sub:ABC", "sub:?", "trans:123"):
+        for spec in ("enigma:ABC", "caesar", "caesar:abc", "sub:ABC", "sub:?", "trans:123"):
             with self.subTest(spec=spec), self.assertRaises(ValueError):
                 parse_layer(spec)
 

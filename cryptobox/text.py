@@ -11,18 +11,31 @@ ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 _LIGATURES = {"Œ": "OE", "Æ": "AE"}
 
 
+def strip_accents(text: str) -> str:
+    """Majuscules et accents retirés, sans toucher au reste (convention Vigenère, TP 2).
+
+    >>> strip_accents("Clé à l'école")
+    "CLE A L'ECOLE"
+    """
+    text = text.upper()
+    for ligature, replacement in _LIGATURES.items():
+        text = text.replace(ligature, replacement)
+    # NFD sépare la lettre de son accent ("É" -> "E" + accent), puis on retire les accents
+    decomposed = unicodedata.normalize("NFD", text)
+    return "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+
+
 def normalize(text: str) -> str:
     """Met le texte au format A-Z : majuscules, accents retirés, tout le reste supprimé.
 
     >>> normalize("Rendez-vous à midi !")
     'RENDEZVOUSAMIDI'
     """
-    text = text.upper()
-    for ligature, replacement in _LIGATURES.items():
-        text = text.replace(ligature, replacement)
-    # NFD sépare la lettre de son accent ("É" -> "E" + accent), puis on ne garde que A-Z
-    decomposed = unicodedata.normalize("NFD", text)
-    return "".join(ch for ch in decomposed if "A" <= ch <= "Z")
+    return "".join(ch for ch in strip_accents(text) if is_letter(ch))
+
+
+def is_letter(ch: str) -> bool:
+    return "A" <= ch <= "Z"
 
 
 def letter_index(letter: str) -> int:
