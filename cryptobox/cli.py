@@ -7,8 +7,9 @@ from __future__ import annotations
 
 import argparse
 import sys
+import time
 
-from . import caesar, substitution, transposition, vigenere
+from . import caesar, hashing, rsa, substitution, transposition, vigenere
 from .analysis import french_score
 from .layers import crack, decrypt_chain, encrypt_chain, parse_layers
 from .text import normalize
@@ -26,6 +27,10 @@ SHORT_COLUMN = 50
 
 
 # --------------------------------------------------------------------------- affichage
+
+def print_result(value: object) -> None:
+    print(f"\nRésultat : {value}")
+
 
 def print_brute_force(results: list[tuple[int, str, float]]) -> None:
     """Affiche les 25 candidats dans l'ordre des clés et signale le plus lisible."""
@@ -106,10 +111,65 @@ def vigenere_crack(text: str, length: int | None, full: bool) -> None:
     print_key_guess(guess, full)
 
 
+def print_keys(key: rsa.KeyPair) -> None:
+    """Détaille la fabrication des clés, étape par étape."""
+    print(f"p = {key.p}, q = {key.q}, e = {key.e}\n")
+    print(f"n   = p × q           = {key.p} × {key.q} = {key.n}")
+    print(f"phi = (p-1) × (q-1)   = {key.p - 1} × {key.q - 1} = {key.phi}")
+    print(f"d   = {key.d}   (car ({key.e} × {key.d}) mod {key.phi} = "
+          f"{(key.e * key.d) % key.phi})\n")
+    print(f"Clé publique (n, e) = ({key.n}, {key.e})   -> pour chiffrer")
+    print(f"Clé privée   (n, d) = ({key.n}, {key.d})   -> pour déchiffrer")
+
+
+def rsa_crack(numbers: list[int], n: int, e: int) -> None:
+    """Casse une clé publique et déchiffre, en montrant chaque étape."""
+    print(f"Clé publique seule : n = {n}, e = {e}\n")
+    key = rsa.break_public_key(n, e)
+    print(f"Étape 1 · diviseurs de n : p = {key.p}, q = {key.q}"
+          f"   ({key.p} × {key.q} = {key.n})")
+    print(f"Étape 2 · phi = ({key.p} - 1) × ({key.q} - 1) = {key.phi}")
+    print(f"Étape 3 · d   = {key.d}   (car ({key.e} × {key.d}) mod {key.phi} = 1)")
+    print(f"Étape 4 · déchiffrement avec la clé privée ({key.n}, {key.d})\n")
+    print(f"Message chiffré : {' '.join(str(c) for c in numbers)}")
+    print_result(rsa.decrypt_word(numbers, key.n, key.d))
+
+
+def print_comparison(comparison: hashing.Comparison) -> None:
+    print(f"{comparison.first} : {comparison.first_hash}")
+    print(f"{comparison.second} : {comparison.second_hash}")
+    if comparison.identical:
+        print("\nLes deux fichiers sont IDENTIQUES (même empreinte).")
+    else:
+        print("\nLes deux fichiers sont DIFFERENTS : l'un des deux a été modifié.")
+
+
+def hash_crack(digest: str, length: int) -> None:
+    """Force brute sur un mot de passe de `length` lettres majuscules."""
+    digest = hashing.validate_hash(digest)
+    total = 26 ** length
+    print(f"Empreinte cherchée : {digest}")
+    print(f"Essai de tous les mots de {length} lettres majuscules "
+          f"(26^{length} = {total} possibilités)...\n")
+    start = time.perf_counter()
+    search = hashing.find_password(digest, length)
+    elapsed = time.perf_counter() - start
+    if search.found:
+        print(f"Mot de passe trouvé : {search.password}")
+        print(f"({search.tried} mots essayés sur {search.total}, en {elapsed:.1f} s)")
+    else:
+        print(f"Aucun mot de {length} lettres majuscules ne donne cette empreinte "
+              f"({search.total} essais, en {elapsed:.1f} s)")
+
+
 # --------------------------------------------------------------------------- arguments
 
-def read_text(args: argparse.Namespace) -> str:
-    """Texte lu dans un fichier (-f), passé en argument, ou lu sur l'entrée standard."""
+def read_text(args: argparse.Namespace, require_letters: bool = True) -> str:
+    """Texte lu dans un fichier (-f), passé en argument, ou lu sur l'entrée standard.
+
+    Les chiffrements ont besoin de lettres A-Z ; SHA-256 accepte n'importe quoi,
+    y compris le texte vide.
+    """
     if args.file:
         with open(args.file, encoding="utf-8") as f:
             text = f.read()
@@ -117,22 +177,47 @@ def read_text(args: argparse.Namespace) -> str:
         text = " ".join(args.text)
     else:
         text = sys.stdin.read()
-    if not normalize(text):
+    if require_letters and not normalize(text):
         raise ValueError("le texte ne contient aucune lettre A-Z")
     return text
+
+
+def parse_numbers(text: str) -> list[int]:
+    """Suite de nombres séparés par des espaces ou des virgules."""
+    numbers = []
+    for part in text.replace(",", " ").split():
+        try:
+            numbers.append(int(part))
+        except ValueError:
+            raise ValueError(f"« {part} » n'est pas un nombre entier") from None
+    if not numbers:
+        raise ValueError("aucun nombre donné")
+    return numbers
+
+
+def read_numbers(args: argparse.Namespace) -> list[int]:
+    """Nombres lus dans un fichier (-f), passés en arguments, ou sur l'entrée standard."""
+    if args.file:
+        with open(args.file, encoding="utf-8") as f:
+            return parse_numbers(f.read())
+    return parse_numbers(" ".join(args.numbers) if args.numbers else sys.stdin.read())
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="cryptobox",
-        description="CryptoBox : César, substitution, transposition, Vigenère et "
-                    "chiffrement multi-couches. Sans argument : menu interactif.",
+        description="CryptoBox : César, substitution, transposition, Vigenère, RSA jouet "
+                    "et empreintes SHA-256. Sans argument : menu interactif.",
     )
-    sub = parser.add_subparsers(dest="cipher", metavar="{caesar,sub,trans,vig,chain}")
+    sub = parser.add_subparsers(dest="cipher", metavar="{caesar,sub,trans,vig,chain,rsa,hash}")
 
     def add_text(p: argparse.ArgumentParser) -> None:
         p.add_argument("text", nargs="*", help="texte (lu sur l'entrée standard si absent)")
         p.add_argument("-f", "--file", help="lire le texte dans un fichier")
+
+    def add_numbers(p: argparse.ArgumentParser) -> None:
+        p.add_argument("numbers", nargs="*", help="nombres séparés par des espaces")
+        p.add_argument("-f", "--file", help="lire les nombres dans un fichier")
 
     def add_encrypt_decrypt(actions, key_help: str, key_type=str) -> None:
         for action in ("encrypt", "decrypt"):
@@ -180,10 +265,86 @@ def build_parser() -> argparse.ArgumentParser:
         a.add_argument("-l", "--layers", required=True, help="ex. trans:PORTE,caesar:3,sub:<clé>")
         add_text(a)
 
+    # RSA jouet
+    p = sub.add_parser(
+        "rsa",
+        help="RSA jouet : clés, chiffrer, déchiffrer, casser",
+        description="Un mot est chiffré lettre par lettre (A = 0 ... Z = 25), "
+                    "ce qui donne un nombre par lettre. Il faut n > 25.",
+    )
+    actions = p.add_subparsers(dest="action", required=True)
+    a = actions.add_parser("keys", help="fabriquer les clés à partir de p, q et e")
+    a.add_argument("-p", type=int, required=True, help="premier nombre premier")
+    a.add_argument("-q", type=int, required=True, help="second nombre premier")
+    a.add_argument("-e", type=int, required=True, help="exposant public")
+    a = actions.add_parser("encrypt", help="chiffrer un mot avec la clé publique (n, e)")
+    a.add_argument("-n", type=int, required=True, help="modulo n")
+    a.add_argument("-e", type=int, required=True, help="exposant public e")
+    add_text(a)
+    a = actions.add_parser("decrypt", help="déchiffrer des nombres avec la clé privée (n, d)")
+    a.add_argument("-n", type=int, required=True, help="modulo n")
+    a.add_argument("-d", type=int, required=True, help="exposant privé d")
+    add_numbers(a)
+    a = actions.add_parser("crack", help="casser une clé publique (n, e) et déchiffrer")
+    a.add_argument("-n", type=int, required=True, help="modulo n")
+    a.add_argument("-e", type=int, required=True, help="exposant public e")
+    add_numbers(a)
+
+    # SHA-256
+    p = sub.add_parser("hash", help="empreintes SHA-256 : texte, fichier, comparaison")
+    actions = p.add_subparsers(dest="action", required=True)
+    add_text(actions.add_parser("text", help="empreinte d'un texte"))
+    a = actions.add_parser("file", help="empreinte d'un fichier")
+    a.add_argument("path", help="chemin du fichier")
+    a = actions.add_parser("compare", help="comparer deux fichiers")
+    a.add_argument("first", help="premier fichier")
+    a.add_argument("second", help="second fichier")
+    a = actions.add_parser("crack", help="retrouver un mot de passe par force brute")
+    a.add_argument("digest", nargs="?", help="empreinte SHA-256 cherchée")
+    a.add_argument("-f", "--file", help="lire l'empreinte dans un fichier")
+    a.add_argument("-L", "--length", type=int, default=4,
+                   help="nombre de lettres du mot de passe (4 par défaut)")
+
     return parser
 
 
+def run_rsa(args: argparse.Namespace) -> None:
+    if args.action == "keys":
+        print_keys(rsa.make_keys(args.p, args.q, args.e))
+    elif args.action == "encrypt":
+        numbers = rsa.encrypt_word(read_text(args), args.n, args.e)
+        print(" ".join(str(c) for c in numbers))
+    elif args.action == "decrypt":
+        print(rsa.decrypt_word(read_numbers(args), args.n, args.d))
+    else:  # crack
+        rsa_crack(read_numbers(args), args.n, args.e)
+
+
+def run_hash(args: argparse.Namespace) -> None:
+    if args.action == "text":
+        print(hashing.hash_text(read_text(args, require_letters=False)))
+    elif args.action == "file":
+        print(hashing.hash_file(args.path))
+    elif args.action == "compare":
+        print_comparison(hashing.compare_files(args.first, args.second))
+    else:  # crack
+        if args.file:
+            with open(args.file, encoding="utf-8") as f:
+                digest = f.read()
+        elif args.digest:
+            digest = args.digest
+        else:
+            digest = sys.stdin.read()
+        hash_crack(digest, args.length)
+
+
 def run(args: argparse.Namespace) -> None:
+    if args.cipher == "rsa":
+        run_rsa(args)
+        return
+    if args.cipher == "hash":
+        run_hash(args)
+        return
     text = read_text(args)
     if args.cipher == "chain":
         if args.action == "crack":
@@ -203,27 +364,6 @@ def run(args: argparse.Namespace) -> None:
 
 # --------------------------------------------------------------------------- menu
 
-MENU = """
-================ CryptoBox ================
-  1. César         : chiffrer
-  2. César         : déchiffrer
-  3. César         : force brute (25 clés)
-  4. Substitution  : chiffrer
-  5. Substitution  : déchiffrer
-  6. Transposition : chiffrer
-  7. Transposition : déchiffrer
-  8. Multi-couches : chiffrer
-  9. Multi-couches : déchiffrer
- 10. Multi-couches : casser une clé César inconnue
- 11. Vigenère      : chiffrer
- 12. Vigenère      : déchiffrer
- 13. Vigenère      : casser (retrouver la clé)
-  0. Quitter
-===========================================
-Astuce : pour un long texte, tapez @chemin/du/fichier.txt"""
-
-MENU_CHOICES = {str(i) for i in range(1, 14)}
-
 LAYERS_PROMPT = "Couches dans l'ordre de chiffrement (ex. trans:PORTE,caesar:?,sub:<clé>) : "
 
 
@@ -238,9 +378,9 @@ def ask_int(prompt: str, allow_empty: bool = False) -> int | None:
             print("  Entrez un nombre entier.")
 
 
-def ask_text() -> str:
+def ask_text(prompt: str = "Texte (ou @fichier) : ") -> str:
     """Texte saisi au clavier, ou contenu d'un fichier si la saisie commence par @."""
-    text = input("Texte (ou @fichier) : ")
+    text = input(prompt)
     if text.startswith("@"):
         try:
             with open(text[1:].strip(), encoding="utf-8") as f:
@@ -250,6 +390,139 @@ def ask_text() -> str:
     return text
 
 
+def ask_numbers(prompt: str = "Nombres (ou @fichier) : ") -> list[int]:
+    return parse_numbers(ask_text(prompt))
+
+
+def menu_caesar(action: str):
+    def handler() -> None:
+        text = ask_text()
+        print_result(getattr(caesar, action)(text, ask_int("Clé k : ")))
+    return handler
+
+
+def menu_keyed(module, action: str, key_prompt: str):
+    def handler() -> None:
+        text = ask_text()
+        print_result(getattr(module, action)(text, input(key_prompt)))
+    return handler
+
+
+def menu_caesar_brute() -> None:
+    text = ask_text()
+    print()
+    caesar_brute(text)
+
+
+def menu_chain(action: str):
+    def handler() -> None:
+        text = ask_text()
+        layers = parse_layers(split_layers(input(LAYERS_PROMPT)))
+        run_chain = encrypt_chain if action == "encrypt" else decrypt_chain
+        print_result(run_chain(text, layers))
+    return handler
+
+
+def menu_chain_crack() -> None:
+    text = ask_text()
+    specs = input(LAYERS_PROMPT)
+    print()
+    chain_crack(text, specs)
+
+
+def menu_vigenere_crack() -> None:
+    text = ask_text()
+    length = ask_int("Longueur de la clé (Entrée si inconnue) : ", allow_empty=True)
+    print()
+    vigenere_crack(text, length, full=True)
+
+
+def menu_rsa_keys() -> None:
+    p, q, e = ask_int("p (premier) : "), ask_int("q (premier) : "), ask_int("e : ")
+    print()
+    print_keys(rsa.make_keys(p, q, e))
+
+
+def menu_rsa_encrypt() -> None:
+    n, e = ask_int("n : "), ask_int("e : ")
+    numbers = rsa.encrypt_word(ask_text("Mot : "), n, e)
+    print_result(" ".join(str(c) for c in numbers))
+
+
+def menu_rsa_decrypt() -> None:
+    n, d = ask_int("n : "), ask_int("d : ")
+    print_result(rsa.decrypt_word(ask_numbers(), n, d))
+
+
+def menu_rsa_crack() -> None:
+    n, e = ask_int("n : "), ask_int("e : ")
+    numbers = ask_numbers()
+    print()
+    rsa_crack(numbers, n, e)
+
+
+def menu_hash_text() -> None:
+    print_result(hashing.hash_text(ask_text()))
+
+
+def menu_hash_file() -> None:
+    print_result(hashing.hash_file(input("Chemin du fichier : ").strip()))
+
+
+def menu_hash_compare() -> None:
+    first = input("Premier fichier : ").strip()
+    second = input("Second fichier : ").strip()
+    print()
+    print_comparison(hashing.compare_files(first, second))
+
+
+def menu_hash_crack() -> None:
+    digest = input("Empreinte SHA-256 : ").strip()
+    length = ask_int("Nombre de lettres (Entrée pour 4) : ", allow_empty=True) or 4
+    print()
+    hash_crack(digest, length)
+
+
+# (numéro, libellé, fonction) ; numéro vide = titre de section
+MENU_ENTRIES: list[tuple[str, str, object]] = [
+    ("", "-- TP 1 : chiffrements classiques --", None),
+    ("1", "César         : chiffrer", menu_caesar("encrypt")),
+    ("2", "César         : déchiffrer", menu_caesar("decrypt")),
+    ("3", "César         : force brute (25 clés)", menu_caesar_brute),
+    ("4", "Substitution  : chiffrer", menu_keyed(substitution, "encrypt", "Clé (26 lettres) : ")),
+    ("5", "Substitution  : déchiffrer", menu_keyed(substitution, "decrypt", "Clé (26 lettres) : ")),
+    ("6", "Transposition : chiffrer", menu_keyed(transposition, "encrypt", "Mot-clé : ")),
+    ("7", "Transposition : déchiffrer", menu_keyed(transposition, "decrypt", "Mot-clé : ")),
+    ("8", "Multi-couches : chiffrer", menu_chain("encrypt")),
+    ("9", "Multi-couches : déchiffrer", menu_chain("decrypt")),
+    ("10", "Multi-couches : casser une clé César inconnue", menu_chain_crack),
+    ("", "-- TP 2 : Vigenère --", None),
+    ("11", "Vigenère      : chiffrer", menu_keyed(vigenere, "encrypt", "Clé : ")),
+    ("12", "Vigenère      : déchiffrer", menu_keyed(vigenere, "decrypt", "Clé : ")),
+    ("13", "Vigenère      : casser (retrouver la clé)", menu_vigenere_crack),
+    ("", "-- TP 3 : RSA jouet et SHA-256 --", None),
+    ("14", "RSA           : fabriquer les clés (p, q, e)", menu_rsa_keys),
+    ("15", "RSA           : chiffrer un mot", menu_rsa_encrypt),
+    ("16", "RSA           : déchiffrer des nombres", menu_rsa_decrypt),
+    ("17", "RSA           : casser une clé publique", menu_rsa_crack),
+    ("18", "SHA-256       : empreinte d'un texte", menu_hash_text),
+    ("19", "SHA-256       : empreinte d'un fichier", menu_hash_file),
+    ("20", "SHA-256       : comparer deux fichiers", menu_hash_compare),
+    ("21", "SHA-256       : retrouver un mot de passe", menu_hash_crack),
+    ("", "", None),
+    ("0", "Quitter", None),
+]
+
+HANDLERS = {number: handler for number, _, handler in MENU_ENTRIES if handler}
+
+MENU = "\n".join(
+    ["", "=" * 52, "                     CryptoBox"]
+    + [f"{number:>3}. {label}" if number else (f"     {label}" if label else "")
+       for number, label, _ in MENU_ENTRIES]
+    + ["=" * 52, "Astuce : pour un long texte, tapez @chemin/du/fichier.txt"]
+)
+
+
 def interactive() -> None:
     while True:
         print(MENU)
@@ -257,41 +530,12 @@ def interactive() -> None:
             choice = input("Choix : ").strip()
             if choice == "0":
                 return
-            if choice not in MENU_CHOICES:
+            handler = HANDLERS.get(choice)
+            if handler is None:
                 print("Choix invalide.")
                 continue
-            text = ask_text()
-            if choice == "1":
-                result = caesar.encrypt(text, ask_int("Clé k : "))
-            elif choice == "2":
-                result = caesar.decrypt(text, ask_int("Clé k : "))
-            elif choice == "3":
-                print()
-                caesar_brute(text)
-                continue
-            elif choice in {"4", "5"}:
-                key = input("Clé (26 lettres) : ")
-                result = (substitution.encrypt if choice == "4" else substitution.decrypt)(text, key)
-            elif choice in {"6", "7"}:
-                key = input("Mot-clé : ")
-                result = (transposition.encrypt if choice == "6" else transposition.decrypt)(text, key)
-            elif choice in {"8", "9"}:
-                layers = parse_layers(split_layers(input(LAYERS_PROMPT)))
-                result = (encrypt_chain if choice == "8" else decrypt_chain)(text, layers)
-            elif choice == "10":
-                print()
-                chain_crack(text, input(LAYERS_PROMPT))
-                continue
-            elif choice in {"11", "12"}:
-                key = input("Clé : ")
-                result = (vigenere.encrypt if choice == "11" else vigenere.decrypt)(text, key)
-            else:  # choix 13
-                length = ask_int("Longueur de la clé (Entrée si inconnue) : ", allow_empty=True)
-                print()
-                vigenere_crack(text, length, full=True)
-                continue
-            print(f"\nRésultat : {result}")
-        except ValueError as error:
+            handler()
+        except (ValueError, OSError) as error:
             print(f"\nErreur : {error}")
         except (EOFError, KeyboardInterrupt):
             print()
