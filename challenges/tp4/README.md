@@ -1,7 +1,7 @@
 # L’interro a fuité · TP4
 **Akatsuki · Équipe 1**
 
-Seule l’empreinte **BASILIC** dépasse le seuil strict de **0,60**. Son score atteint 0,664454 après une rotation de −42° de la trace USB.
+Seule l’empreinte **BASILIC** (équipe 18) dépasse le seuil strict de **0,60**. Son score atteint 0,664454 après une rotation de −42° de la trace USB.
 
 ## Le piège du faux jumeau
 
@@ -11,9 +11,11 @@ PEUPLIER (équipe 40), présent dans le carnet initial, arrive deuxième sur 49.
 
 Le cadre rouge délimite les 150 × 150 pixels comparés sur l’original, à partir de la colonne 84 et de la ligne 206. Il représente le centre de la trace après rotation.
 
-![Localisation à l’échelle](zone.svg)
+![Empreinte BASILIC (équipe 18) : zone où la trace a été prise](zone.png)
 
-Le programme génère localement la version annotée de l’empreinte confidentielle.
+Le même cadre, à l’échelle et avec ses coordonnées :
+
+![Localisation à l’échelle](zone.svg)
 
 ## Méthode et résultat
 
@@ -23,7 +25,9 @@ Le nom du fichier retenu fournit la clé de Vigenère. Seules les lettres de A �
 
 > MON TAUX DE FAUSSE ACCEPTATION EST DE ZERO  
 > POUR CETTE DEMANDE : AUCUN SUJET POUR VOUS.  
-> LE CODE EST COURGETTE.
+> LE CODE EST █████████.
+
+Le code est masqué ici : il a été saisi sur la plateforme. `enquete.py` l’affiche en entier.
 
 ## Reproduire la comparaison
 

@@ -3,7 +3,8 @@
 Outil de cryptographie classique développé en binôme pour le module BSD (M2).
 Tout est codé à la main en Python, **sans bibliothèque de cryptographie** et sans
 dépendance externe (bibliothèque standard uniquement). Seules les empreintes SHA-256
-du TP 3 utilisent `hashlib`, comme l'énoncé le demande.
+du TP 3 utilisent `hashlib`, comme l'énoncé le demande. Le programme du TP 4, à part dans
+`challenges/tp4/`, utilise OpenCV pour comparer les images.
 
 **Auteurs (binôme 01)** : Lemtai Bahaeddine, Fekarcha Aymen
 
@@ -17,9 +18,11 @@ du TP 3 utilisent `hashlib`, comme l'énoncé le demande.
 | TP 2 | Casseur de Vigenère | retrouver la clé, longueur connue ou inconnue |
 | TP 3 | RSA jouet | fabriquer les clés, chiffrer, déchiffrer, casser une clé publique |
 | TP 3 | SHA-256 | empreinte d'un texte, d'un fichier, comparaison, mot de passe |
+| TP 4 | [Enquête : empreintes digitales](challenges/tp4/README.md) | comparer une trace à 49 suspects, déchiffrer le message avec la clé du coupable |
 
 ## Sommaire
 
+- [TP 4 · L'interro a fuité : scores, piège et empreinte annotée](challenges/tp4/README.md)
 - [Lancer l'outil](#lancer-loutil)
 - [TP 3 · RSA jouet](#tp-3--rsa-jouet)
 - [TP 3 · Empreintes SHA-256](#tp-3--empreintes-sha-256)
@@ -312,7 +315,7 @@ L'outil affiche le détail de chaque colonne, ce qui permet de suivre l'algorith
 déchiffre le texte et lui donne un **score de lisibilité** (voir
 [plus bas](#score-de-lisibilité)). La bonne longueur est **la plus petite qui donne un
 texte lisible** : les multiples de la bonne longueur donnent aussi un texte lisible, avec
-la clé répétée (`IQLIB` puis `IQLIBIQLIB` pour L = 10). Un texte est jugé lisible si son
+la clé répétée (`CLE` puis `CLECLE` pour L = 6). Un texte est jugé lisible si son
 score est à moins de 0,25 du meilleur score obtenu.
 
 Le tableau affiche aussi l'**indice de coïncidence** (IC) moyen des colonnes, une seconde
@@ -429,10 +432,13 @@ cryptobox/
   cli.py              ligne de commande et menu interactif
 tests/                tests unitaires (unittest)
 challenges/           données chiffrées des TP 2 et 3
+challenges/tp4/       enquête du TP 4 (programme, README, empreinte annotée)
 docs/img/             captures d'écran
 ```
 
 ## Challenges
+
+Les flags ne sont pas écrits ici : chaque commande ci-dessous les affiche.
 
 ### TP 1 (binôme 01)
 
@@ -444,16 +450,16 @@ python3 -m cryptobox chain crack -l "trans:PORTE,caesar:?,sub:ICBEUOVJPFNRQGDYHA
 ```
 
 Substitution retirée → `PMDCBVCTIM` ; César avec k = 15 → `AXONMGNETX` ; transposition
-retirée → `MONTAGNEXX` (les deux `X` sont le bourrage). Seule la clé 15 donne un texte
-lisible. **Flag : `BSD{MONTAGNE}`**
+retirée → un mot de 8 lettres suivi de `XX` (le bourrage). Seule la clé 15 donne un texte
+lisible.
 
 ### TP 2 (groupe 1)
 
 | Question | Commande | Résultat |
 |---|---|---|
-| Flag Vigenère | `python3 -m cryptobox vig decrypt -k HUUJDNLHRZ -f challenges/tp2/flag_vigenere.txt` | `POBTVCJK` |
-| Flag casseur (L = 6) | `python3 -m cryptobox vig crack -L 6 -f challenges/tp2/casseur.txt` | clé `LGPCSX` |
-| Bonus (L inconnue) | `python3 -m cryptobox vig crack -f challenges/tp2/bonus.txt` | L = 5, clé `IQLIB` |
+| Flag Vigenère | `python3 -m cryptobox vig decrypt -k HUUJDNLHRZ -f challenges/tp2/flag_vigenere.txt` | code de 8 lettres |
+| Flag casseur (L = 6) | `python3 -m cryptobox vig crack -L 6 -f challenges/tp2/casseur.txt` | clé de 6 lettres |
+| Bonus (L inconnue) | `python3 -m cryptobox vig crack -f challenges/tp2/bonus.txt` | L = 5, clé de 5 lettres |
 
 Le texte du casseur commence par « LE DESERT N'EST PAS VIDE, CONTRAIREMENT A CE QUE
 PENSENT CEUX QUI NE L'ONT JAMAIS TRAVERSE », celui du bonus par « PENDANT DES SIECLES,
@@ -463,9 +469,9 @@ LES ARMEES ONT CONFIE LEURS ORDRES A DES MESSAGERS ».
 
 | Question | Commande | Résultat |
 |---|---|---|
-| Flag RSA (clé privée n = 2257, d = 1571) | `python3 -m cryptobox rsa decrypt -n 2257 -d 1571 -f challenges/tp3/rsa_prive.txt` | `LKLETNGE` |
-| Flag casse RSA (clé publique n = 30301, e = 17) | `python3 -m cryptobox rsa crack -n 30301 -e 17 -f challenges/tp3/rsa_public.txt` | `YZXGZPLH` |
-| Bonus · mot de passe | `python3 -m cryptobox hash crack -f challenges/tp3/empreinte.txt` | `RIRO` |
+| Flag RSA (clé privée n = 2257, d = 1571) | `python3 -m cryptobox rsa decrypt -n 2257 -d 1571 -f challenges/tp3/rsa_prive.txt` | mot de 8 lettres |
+| Flag casse RSA (clé publique n = 30301, e = 17) | `python3 -m cryptobox rsa crack -n 30301 -e 17 -f challenges/tp3/rsa_public.txt` | mot de 8 lettres |
+| Bonus · mot de passe | `python3 -m cryptobox hash crack -f challenges/tp3/empreinte.txt` | mot de 4 lettres |
 
 Pour la casse : `30301 = 157 × 193`, donc `phi = 156 × 192 = 29952` et `d = 15857`
 (car `17 × 15857 mod 29952 = 1`).
