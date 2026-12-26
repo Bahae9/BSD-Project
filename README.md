@@ -262,7 +262,7 @@ for ch in strip_accents(text):
 `direction` vaut `+1` pour chiffrer et `-1` pour déchiffrer : les deux opérations
 partagent le même code. `index_letter` applique le `mod 26`.
 
-![Vigenère : exemples de l'énoncé et flag de l'étape 1](docs/img/vigenere.png)
+![Vigenère : exemples de l'énoncé](docs/img/vigenere.png)
 
 ## TP 2 · Casseur de Vigenère
 
@@ -315,7 +315,7 @@ L'outil affiche le détail de chaque colonne, ce qui permet de suivre l'algorith
 déchiffre le texte et lui donne un **score de lisibilité** (voir
 [plus bas](#score-de-lisibilité)). La bonne longueur est **la plus petite qui donne un
 texte lisible** : les multiples de la bonne longueur donnent aussi un texte lisible, avec
-la clé répétée (`CLE` puis `CLECLE` pour L = 6). Un texte est jugé lisible si son
+la clé répétée (`ROUGE` puis `ROUGEROUGE` pour L = 10). Un texte est jugé lisible si son
 score est à moins de 0,25 du meilleur score obtenu.
 
 Le tableau affiche aussi l'**indice de coïncidence** (IC) moyen des colonnes, une seconde
@@ -434,6 +434,7 @@ tests/                tests unitaires (unittest)
 challenges/           données chiffrées des TP 2 et 3
 challenges/tp4/       enquête du TP 4 (programme, README, empreinte annotée)
 docs/img/             captures d'écran
+docs/exemples/        textes chiffrés de démonstration (ceux des captures)
 ```
 
 ## Challenges
